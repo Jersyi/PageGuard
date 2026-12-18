@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PageGuard</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="pg-header">
+    <div class="pg-brand">
+      <img src="../icons/icon48.png" alt="" width="28" height="28">
+      <div>
+        <div class="pg-title">PageGuard</div>
+        <div class="pg-sub">广告 · 跳转 · 弹窗防护</div>
+      </div>
+    </div>
+    <span id="pg-incog-chip" class="pg-chip" hidden>无痕模式</span>
+    <span id="pg-badge" class="pg-badge" hidden></span>
+  </header>
+
+  <div id="pg-incog-tip" class="pg-incog-tip" hidden>
+    <div class="pg-incog-tip-text">
+      <b>无痕模式防护未开启</b>
+      <small>Chrome 要求手动允许：扩展管理页 → PageGuard → 详细信息 → 打开“在无痕模式下启用”</small>
+    </div>
+    <button id="pg-open-incog" type="button">去开启</button>
+  </div>
+
+  <main>
+    <!-- 当前站点 -->
+    <section class="pg-site" id="pg-site-card">
+      <div class="pg-site-head">
+        <div class="pg-site-host" id="pg-host">加载中…</div>
+        <button id="pg-allow-toggle" class="pg-pill" type="button">在此站点暂停</button>
+      </div>
+      <div class="pg-site-stats">
+        <div class="pg-stat"><b id="pg-count-total">0</b><span>本页拦截</span></div>
+        <div class="pg-stat"><b id="pg-count-ads">0</b><span>广告</span></div>
+        <div class="pg-stat"><b id="pg-count-popups">0</b><span>弹窗/跳转</span></div>
+      </div>
+    </section>
+
+    <nav class="pg-tabs" role="tablist">
+      <button class="pg-tab is-active" data-tab="overview" type="button">防护</button>
+      <button class="pg-tab" data-tab="log" type="button">记录</button>
+      <button class="pg-tab" data-tab="rules" type="button">自定义</button>
+      <button class="pg-tab" data-tab="about" type="button">关于</button>
+    </nav>
+
+    <!-- 防护开关 -->
+    <section class="pg-panel is-active" id="tab-overview">
+      <label class="pg-switch">
+        <div><span>广告拦截</span><small>广告网络与广告位请求</small></div>
+        <input type="checkbox" data-setting="adBlock" checked>
+        <i></i>
+      </label>
+      <label class="pg-switch">
+        <div><span>隐私追踪</span><small>统计、埋点与追踪脚本</small></div>
+        <input type="checkbox" data-setting="tracking" checked>
+        <i></i>
+      </label>
+      <label class="pg-switch">
+        <div><span>恶意与风险站点</span><small>钓鱼、诈骗、恶意软件域名</small></div>
+        <input type="checkbox" data-setting="malware" checked>
+        <i></i>
+      </label>
+      <label class="pg-switch">
+        <div><span>顽固骚扰</span><small>悬浮条、Cookie 提示、小组件</small></div>
+        <input type="checkbox" data-setting="annoyances" checked>
+        <i></i>
+      </label>
+      <label class="pg-switch">
+        <div><span>弹窗防护</span><small>拦截弹窗域名的弹窗与跳转</small></div>
+        <input type="checkbox" data-setting="popupGuard" checked>
+        <i></i>
+      </label>
+      <label class="pg-switch">
+        <div><span>垃圾跳转防护</span><small>拦截脚本强制跳转、透明覆盖层点击</small></div>
+        <input type="checkbox" data-setting="hijackGuard" checked>
+        <i></i>
+      </label>
+      <label class="pg-switch">
+        <div><span>元素隐藏</span><small>隐藏页面上的广告与骚扰元素</small></div>
+        <input type="checkbox" data-setting="cosmetic" checked>
+        <i></i>
+      </label>
+      <p class="pg-hint">关闭“弹窗防护”会同时停用弹窗域名规则与页面内的弹窗跳转防护。</p>
+    </section>
+
+    <!-- 本页记录 -->
+    <section class="pg-panel" id="tab-log">
+      <div class="pg-log-head"><span>本页最近拦截</span><button id="pg-clear-log" type="button">清空</button></div>
+      <ul id="pg-log-list" class="pg-log"></ul>
+      <p class="pg-empty" id="pg-log-empty">本页还没有拦截记录。</p>
+    </section>
+
+    <!-- 自定义规则与白名单 -->
+    <section class="pg-panel" id="tab-rules">
+      <label class="pg-field-label" for="pg-allowlist">站点白名单（每行一个域名）</label>
+      <textarea id="pg-allowlist" rows="4" spellcheck="false" placeholder="example.com"></textarea>
+      <label class="pg-field-label" for="pg-custom-rules">自定义拦截规则（每行一条，支持域名或 ||域名^ 语法）</label>
+      <textarea id="pg-custom-rules" rows="5" spellcheck="false" placeholder="ads.example.com&#10;||tracker.example.net^"></textarea>
+      <div class="pg-actions">
+        <button id="pg-save-rules" class="pg-btn pg-btn-primary" type="button">保存</button>
+        <span id="pg-save-tip" class="pg-tip" hidden>已保存</span>
+      </div>
+      <p class="pg-hint">白名单中的站点不应用任何拦截、跳转防护与元素隐藏。</p>
+    </section>
+
+    <!-- 关于 -->
+    <section class="pg-panel" id="tab-about">
+      <div class="pg-about">
+        <p><b>PageGuard 1.0.1</b></p>
+        <p>基于 Chrome Manifest V3 的本地防护扩展：广告与时域规则由声明式规则（declarativeNetRequest）原生执行；弹窗、跳转与元素隐藏由内容脚本完成。</p>
+        <p>数据全部来自本地规则文件，不上传任何浏览数据。支持在普通窗口与无痕窗口中使用。</p>
+        <p class="pg-dim">规则来源：AdGuard 过滤列表（GPL-3.0）。</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pg-footer">
+    <span id="pg-footer-text">就绪</span>
+    <button id="pg-open-options" type="button" class="pg-link">打开扩展管理</button>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

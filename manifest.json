@@ -1,0 +1,115 @@
+{
+  "manifest_version": 3,
+  "name": "PageGuard — 广告与跳转防护",
+  "short_name": "PageGuard",
+  "version": "1.0.1",
+  "description": "拦截网页广告、隐私追踪、恶意风险站点，阻止垃圾自动跳转与弹窗，并隐藏页面上的广告和骚扰元素。",
+  "minimum_chrome_version": "120",
+  "incognito": "spanning",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "PageGuard 防护面板",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background/service_worker.js"
+  },
+  "permissions": [
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback",
+    "storage",
+    "tabs",
+    "webNavigation",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ads_base",
+        "enabled": true,
+        "path": "rules/ads_base.json"
+      },
+      {
+        "id": "ads_cn",
+        "enabled": true,
+        "path": "rules/ads_cn.json"
+      },
+      {
+        "id": "annoy",
+        "enabled": true,
+        "path": "rules/annoy.json"
+      },
+      {
+        "id": "tracking",
+        "enabled": true,
+        "path": "rules/tracking.json"
+      },
+      {
+        "id": "malware",
+        "enabled": true,
+        "path": "rules/malware.json"
+      },
+      {
+        "id": "risk",
+        "enabled": true,
+        "path": "rules/risk.json"
+      },
+      {
+        "id": "popupguard",
+        "enabled": true,
+        "path": "rules/popupguard.json"
+      }
+    ]
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "web-accessible-resources/redirects/*",
+        "cosmetic/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/guard_data.js",
+        "content/guard_main.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/guard_iso.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "world": "ISOLATED"
+    }
+  ]
+}

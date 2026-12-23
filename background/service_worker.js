@@ -21,7 +21,7 @@ const RULESET_MAP = {
   malware: ['malware', 'risk'],
 };
 
-const ALL_RULESETS = ['ads_base', 'ads_cn', 'annoy', 'tracking', 'malware', 'risk', 'popupguard'];
+const ALL_RULESETS = ['ads_base', 'ads_cn', 'annoy', 'tracking', 'malware', 'risk', 'popupguard', 'adclick'];
 
 const GESTURE_WINDOW_MS = 1500;
 
@@ -45,6 +45,7 @@ const bounceTimestamps = new Map(); // tabId -> [ts,...] to prevent loops
 // action map: rulesetId -> Set(allow/redirect/modify ids)
 let actionMap = null;
 let popupHosts = null;
+let adHosts = null;
 
 const ready = init();
 
@@ -52,6 +53,7 @@ async function init() {
   await loadSessionState();
   await loadActionMap();
   await loadPopupHosts();
+  await loadAdHosts();
 }
 
 async function loadActionMap() {
@@ -77,6 +79,15 @@ async function loadPopupHosts() {
     popupHosts = new Set(await res.json());
   } catch (e) {
     popupHosts = new Set();
+  }
+}
+
+async function loadAdHosts() {
+  try {
+    const res = await fetch(chrome.runtime.getURL('data/ad_hosts.json'));
+    adHosts = new Set(await res.json());
+  } catch (e) {
+    adHosts = new Set();
   }
 }
 
@@ -307,6 +318,7 @@ async function applyAll() {
 // ---------------------------------------------------------------------
 function classifyRuleset(rulesetId) {
   if (rulesetId === 'popupguard') return 'popup';
+  if (rulesetId === 'adclick') return 'popup';
   if (rulesetId === 'ads_base' || rulesetId === 'ads_cn') return 'ad';
   if (rulesetId === 'tracking') return 'tracker';
   if (rulesetId === 'annoy') return 'annoy';
@@ -316,6 +328,7 @@ function classifyRuleset(rulesetId) {
 
 const RULESET_LABEL = {
   popupguard: '弹窗/跳转域名',
+  adclick: '广告点击跳转',
   ads_base: '广告网络',
   ads_cn: '中文广告',
   tracking: '隐私追踪',
@@ -527,37 +540,48 @@ chrome.tabs.onCreated.addListener((tab) => {
   (async () => {
     try {
       if (tab.openerTabId === undefined || tab.openerTabId === null) return;
-      if (tab.active) return;
       const opener = await chrome.tabs.get(tab.openerTabId).catch(() => null);
       if (!opener || !/^https?:/.test(opener.url || '')) return;
       const now = Date.now();
       const g = lastGestureAt.get(tab.openerTabId) || 0;
-      if (now - g < GESTURE_WINDOW_MS) return; // user just clicked something
       const tabId = tab.id;
-      // Give the tab a moment to reveal its target URL
+      // A programmatic window.open() creates an ACTIVE new tab; a user
+      // clicking a target=_blank link also creates an active tab. We must
+      // still catch known popup/ad domains in both cases, while leaving
+      // ordinary new tabs (no opener) alone.
       setTimeout(async () => {
         try {
           const t = await chrome.tabs.get(tabId).catch(() => null);
-          if (!t || t.active) return; // user is looking at it now; leave it
+          if (!t) return;
           const url = t.pendingUrl || t.url || '';
           const host = hostOf(url);
           if (!host) return;
-          // Re-check gesture right before closing
-          const g2 = lastGestureAt.get(tab.openerTabId) || 0;
-          if (Date.now() - g2 < GESTURE_WINDOW_MS) return;
           const openerHost = hostOf(opener.url);
           const destIsPopupHost = popupHosts && popupHosts.has(host);
+          const destIsAdHost = adHosts && adHosts.has(host);
           const sameSite = (() => {
             const a = host.split('.').slice(-2).join('.');
             const b = (openerHost || '').split('.').slice(-2).join('.');
             return a === b;
           })();
-          if (destIsPopupHost || (!sameSite && !isTopHost(host, new Set()))) {
+          // Known popup/ad domains are closed regardless of gesture: a click
+          // on a page must never open a tab to a clickunder/popunder network.
+          if (destIsPopupHost || destIsAdHost) {
+            pushEvent(tab.openerTabId, 'popup', destIsAdHost ? '拦截广告点击弹窗' : '拦截自动弹窗标签页', url);
+            await chrome.tabs.remove(tabId).catch(() => {});
+            return;
+          }
+          // Remaining rules only apply to background tabs (active tab = user is looking at it)
+          if (t.active) return;
+          // No recent gesture -> programmatic popup/popunder
+          const g2 = lastGestureAt.get(tab.openerTabId) || 0;
+          if (Date.now() - g2 < GESTURE_WINDOW_MS) return;
+          if (!sameSite && !isTopHost(host, new Set())) {
             pushEvent(tab.openerTabId, 'popup', '拦截自动弹窗标签页', url);
             await chrome.tabs.remove(tabId).catch(() => {});
           }
         } catch (e) { /* ignore */ }
-      }, 120);
+      }, 150);
     } catch (e) { /* ignore */ }
   })();
 });

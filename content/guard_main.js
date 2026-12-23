@@ -4,7 +4,7 @@
   if (globalThis.__PG_GUARD_LOADED__) return;
   globalThis.__PG_GUARD_LOADED__ = true;
 
-  const D = globalThis.__PG_DATA__ || { popupHosts: [], popupAllow: [], topDomains: [] };
+  const D = globalThis.__PG_DATA__ || { popupHosts: [], popupAllow: [], adHosts: [], topDomains: [] };
 
   // Settings default to enabled at document_start; the isolated world syncs
   // the user's real settings right after (see 'to-main' message below).
@@ -15,6 +15,7 @@
 
   const POPUP_HOSTS = new Set(D.popupHosts || []);
   const POPUP_ALLOW = new Set(D.popupAllow || []);
+  const AD_HOSTS = new Set(D.adHosts || []);
   const TOP_DOMAINS = new Set(D.topDomains || []);
 
   const IS_TOP = (() => { try { return window.top === window; } catch (e) { return false; } })();
@@ -76,6 +77,14 @@
     if (!host) return false;
     if (isTopDomain(host)) return false;
     return hostMatches(host, POPUP_HOSTS);
+  }
+
+  // Ad/clickunder hosts: block window.open and scripted main_frame jumps to
+  // known ad networks even when a user gesture is present (click-triggered
+  // popunder/clickunder ads open a new tab on click).
+  function hostInAdList(host) {
+    if (!host) return false;
+    return hostMatches(host, AD_HOSTS);
   }
 
   function isAllowedPopupTarget(host) {
@@ -144,6 +153,13 @@
       return 'popup-host';
     }
 
+    // 1b. Clickunder/popunder ad networks: block scripted main_frame jumps to
+    // known ad hosts (click-triggered new-tab ads land here).
+    if (CFG.popupGuard && hostInAdList(destHost) && !isAllowedPopupTarget(destHost)) {
+      if (userInitiated) return null; // user deliberately clicked a link
+      return 'ad-host';
+    }
+
     if (CFG.hijackGuard && crossSite) {
       // 2. Script / timer / meta-refresh driven cross-site jumps without any gesture
       if (!userInitiated && !formData) {
@@ -205,6 +221,11 @@
       if (CFG.popupGuard) {
         if (destHost && hostInPopupList(destHost) && !isAllowedPopupTarget(destHost)) {
           verdict = 'popup-host';
+        }
+        // Clickunder/popunder ad networks: block window.open even when the
+        // user just clicked (the ad opens a new tab on click).
+        if (!verdict && destHost && hostInAdList(destHost) && !isAllowedPopupTarget(destHost)) {
+          verdict = 'ad-host';
         }
         if (!verdict && destHost && !sameSite(destHost, CUR_HOST) && !userActive && !recent) {
           if (!isTopDomain(destHost) || !isTopDomain(CUR_HOST)) verdict = 'popup-no-gesture';

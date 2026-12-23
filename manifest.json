@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PageGuard — 广告与跳转防护",
   "short_name": "PageGuard",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "拦截网页广告、隐私追踪、恶意风险站点，阻止垃圾自动跳转与弹窗，并隐藏页面上的广告和骚扰元素。",
   "minimum_chrome_version": "120",
   "incognito": "spanning",
@@ -71,6 +71,11 @@
         "id": "popupguard",
         "enabled": true,
         "path": "rules/popupguard.json"
+      },
+      {
+        "id": "adclick",
+        "enabled": true,
+        "path": "rules/adclick.json"
       }
     ]
   },

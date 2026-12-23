@@ -416,7 +416,25 @@ chrome.webNavigation.onErrorOccurred.addListener((details) => {
   if (details.error !== 'net::ERR_BLOCKED_BY_CLIENT') return;
   const tabId = details.tabId;
   const prev = lastGoodUrl.get(tabId);
-  if (!prev) return;
+  if (!prev) {
+    // A brand-new tab (e.g. window.open('') then location = ad URL) has no
+    // previous page. If the blocked destination is a known popup/ad host,
+    // close the leftover blank tab instead of leaving an error page.
+    (async () => {
+      await ready;
+      const host = hostOf(details.url);
+      if (host && ((popupHosts && popupHosts.has(host)) || (adHosts && adHosts.has(host)))) {
+        // Count the blocked ad popup on the tab that opened it (if still known)
+        const t = await chrome.tabs.get(tabId).catch(() => null);
+        const openerId = t && t.openerTabId;
+        if (openerId !== undefined && openerId !== null) {
+          pushEvent(openerId, 'popup', '拦截广告点击弹窗', details.url);
+        }
+        chrome.tabs.remove(tabId).catch(() => {});
+      }
+    })().catch(() => {});
+    return;
+  }
   const rec = blockedMainFrame.get(tabId);
   const blockedUrl = rec ? rec.url : details.url;
   if (prev === blockedUrl) return;
@@ -494,7 +512,13 @@ chrome.webNavigation.onCommitted.addListener((details) => {
   const tabId = details.tabId;
   blockedMainFrame.delete(tabId);
   pendingBounce.delete(tabId);
-  lastGoodUrl.set(tabId, details.url);
+  // Don't treat about:blank / chrome-error as a "good" previous page: a
+  // popunder tab created via window.open('') commits about:blank first.
+  if (/^https?:/i.test(details.url || '')) {
+    lastGoodUrl.set(tabId, details.url);
+  } else {
+    lastGoodUrl.delete(tabId);
+  }
   persistSession();
   if (keepStatsOnCommit.has(tabId)) {
     keepStatsOnCommit.delete(tabId);
@@ -740,6 +764,7 @@ function jumpReasonLabel(reason) {
 }
 function popupReasonLabel(reason) {
   if (reason === 'popup-host') return '拦截弹窗域名';
+  if (reason === 'ad-host') return '拦截广告点击弹窗';
   if (reason === 'popup-no-gesture') return '拦截自动弹窗';
   if (reason === 'popup-burst') return '拦截连续弹窗';
   return '拦截弹窗';
